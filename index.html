@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sijil Tamat Sekolah Rendah Murid — Cetak Pukal (v1.3 Analitik)</title>
+<meta name="color-scheme" content="light">
+<style>
+:root{
+  /* Kawalan padatan & penskalaan (default global; Auto-Fit akan override per halaman) */
+  --scale: 0.92;             /* 1.00=saiz asal */
+  --fs: 13px;                /* asas font */
+  --pad-page-t: 12mm; --pad-page-x: 12mm; --pad-page-b: 14mm;
+  --line:#d9dee8; --bg:#f6f7fb; --card:#fff; --ink:#0b1b2b; --muted:#667085; --brand:#0b3ea9; --chip:#eef4ff; --head:#25324b;
+  --cell-py: 4px; --cell-px: 6px;  /* ruang sel jadual */
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:var(--fs)/1.4 system-ui,-apple-system,Segoe UI,Roboto,Arial}
+button,input,select,textarea{font:inherit}
+.container{max-width:1200px;margin:auto;padding:14px}
+
+/* Toolbar */
+.toolbar{
+  position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line);
+  padding:10px 12px; display:flex; gap:8px; align-items:center; flex-wrap:wrap
+}
+.toolbar h1{margin:0 12px 0 0; font-size:14px}
+.badge{display:inline-block; padding:3px 8px; border-radius:999px; background:var(--chip); color:var(--brand); font-weight:700; font-size:11px}
+.spacer{flex:1}
+.btn{border:1px solid var(--line); background:#fff; border-radius:10px; padding:6px 10px; cursor:pointer}
+.btn.primary{background:var(--brand); color:#fff; border-color:var(--brand)}
+.btn:active{transform:translateY(1px)}
+input[type="file"]{display:none}
+label.file{border:1px dashed var(--brand); color:var(--brand); background:#f3f7ff; padding:6px 10px; border-radius:10px; cursor:pointer}
+small.muted{color:var(--muted); font-size:12px}
+
+/* Panel kawalan */
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:10px}
+.row{display:grid;grid-template-columns:repeat(12,1fr);gap:8px}
+.col-2{grid-column:span 2}.col-3{grid-column:span 3}.col-4{grid-column:span 4}.col-6{grid-column:span 6}.col-8{grid-column:span 8}.col-12{grid-column:span 12}
+.input{display:flex;gap:4px;flex-direction:column}
+.input input,.input select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.table{width:100%;border-collapse:separate;border-spacing:0 6px}
+.table th{font-size:11px;color:#475569;text-align:left;padding:0 8px}
+.table td{background:#fff;border:1px solid var(--line);padding:6px;border-radius:10px}
+
+/* Kanvas Cetak: A4 fit-to-page */
+#printArea{margin:12px 0}
+.page{
+  width: calc(210mm / var(--scale));               /* lebar asal / skala */
+  min-height: calc(297mm / var(--scale));          /* tinggi asal / skala */
+  transform: scale(var(--scale));                  /* kecilkan kandungan */
+  transform-origin: top left;
+  margin: 6px auto; background:#fff; color:#0b1b2b; position:relative;
+  box-shadow:0 4px 18px rgba(0,0,0,.06); page-break-after:always;
+}
+.page-inner{padding: var(--pad-page-t) var(--pad-page-x) var(--pad-page-b)}
+.page{ /* benarkan override skala per-halaman */
+  --scale: var(--scale);
+}
+
+/* Kepala surat */
+.letterhead{ display:grid; grid-template-columns:1fr 110px 1fr; align-items:center; gap:8px }
+.lh-left{display:flex; gap:8px; align-items:center}
+.lh-logo{width:42px;height:42px;border:1px solid var(--line);border-radius:8px;display:grid;place-items:center;overflow:hidden;background:#fff}
+.lh-logo img{width:100%;height:100%;object-fit:contain}
+.lh-school h2{margin:0;font-size:14px;letter-spacing:.2px}
+.lh-school small{display:block;color:#556}
+.lh-center{display:grid;place-items:center}
+.lh-center .crest{width:56px;height:56px;border:1px solid var(--line);border-radius:10px;display:grid;place-items:center;overflow:hidden;background:#fff}
+.lh-center img{width:100%;height:100%;object-fit:contain}
+.lh-right{justify-self:end;text-align:right}
+.lh-right .ref{font-size:11px;color:#334155}
+.top-rule{height:2px;background:#e6eaf2;margin:6px 0 2px}
+
+/* Tajuk sijil */
+.title{display:flex;align-items:center;justify-content:center;border:1px solid var(--line);padding:6px;margin:6px 0 8px}
+.title h1{margin:0;font-size:16px;letter-spacing:.4px;color:var(--head)}
+
+/* Kotak seksyen */
+.section{margin:6px 0}
+.section .sh{background:#f2f5fb;border:1px solid var(--line);border-bottom:none;border-radius:8px 8px 0 0;padding:5px 8px;font-weight:700}
+.section .box{border:1px solid var(--line);border-radius:0 0 8px 8px;overflow:hidden}
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl th,.tbl td{border:1px solid #dfe4ee;padding:var(--cell-py) var(--cell-px);vertical-align:top}
+.tbl th{background:#f8fafc;text-align:left;font-weight:700;color:#334155}
+.tbl.small td,.tbl.small th{padding:var(--cell-py) var(--cell-px)}
+.nowrap{white-space:nowrap}
+
+/* Tandatangan */
+.sign-grid{display:grid;grid-template-columns:1fr 150px;gap:8px}
+.sigbox{border:1px solid var(--line);border-radius:8px;padding:6px;min-height:66px}
+.sigline{margin-top:22px;border-top:1px solid #cfd7ea;padding-top:5px;font-size:11px;color:#334155}
+.stamp{width:100%;height:96px;border:1px dashed #cbd5e1;border-radius:8px;display:grid;place-items:center;overflow:hidden;margin-top:4px}
+.stamp img{max-width:100%;max-height:100%;object-fit:contain}
+
+/* Footer */
+.page-footer{
+  position:absolute; left:0; right:0; bottom:0; height:12mm; padding:0 calc(var(--pad-page-x));
+  display:flex; align-items:center; justify-content:space-between;
+  font-size:10.5px; color:#0b1b2b; border-top:1px solid #e6eaf2; background:#fff
+}
+.page-footer .left{opacity:.9}
+.page-footer .right{font-weight:700}
+
+/* Cetak */
+@media print{
+  @page{size:A4; margin:10mm}
+  body{background:#fff}
+  .toolbar,.panel{display:none !important}
+  .page{box-shadow:none; margin:0 auto}
+  .page{counter-reset: page}
+  .page:before{counter-increment: page}
+  .page-footer .right::after{content:"Page " counter(page) " of " counter(pages); margin-left:.4rem;}
+}
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <h1>Sijil Tamat Sekolah Rendah Murid</h1>
+    <span class="badge">A4 • Auto-Fit</span>
+    <div class="spacer"></div>
+
+    <label class="file" for="csvInput">Import CSV</label>
+    <input id="csvInput" type="file" accept=".csv,text/csv">
+    <label class="file" for="logoLeft">Logo Sekolah</label>
+    <input id="logoLeft" type="file" accept="image/*">
+    <label class="file" for="logoCrest">Lencana/Crest</label>
+    <input id="logoCrest" type="file" accept="image/*">
+    <button class="btn" id="dlTemplateBtn">Templat CSV</button>
+
+    <!-- Kawalan padatan & skala -->
+    <label style="display:flex;align-items:center;gap:6px">
+      <span style="font-size:12px;color:#334155">Skala</span>
+      <select id="scaleSel" class="btn">
+        <option value="1.00">100%</option>
+        <option value="0.96">96%</option>
+        <option value="0.94">94%</option>
+        <option value="0.92" selected>92%</option>
+        <option value="0.90">90%</option>
+        <option value="0.88">88%</option>
+        <option value="0.85">85%</option>
+      </select>
+    </label>
+    <label style="display:flex;align-items:center;gap:6px">
+      <span style="font-size:12px;color:#334155">Padat A4</span>
+      <input id="cmpChk" type="checkbox" checked>
+    </label>
+    <label style="display:flex;align-items:center;gap:6px">
+      <span style="font-size:12px;color:#334155">Auto Fit</span>
+      <input id="autoFitChk" type="checkbox" checked>
+    </label>
+
+    <button class="btn" id="previewBtn">Pratonton</button>
+    <button class="btn primary" id="printSelectedBtn">Cetak Terpilih</button>
+    <button class="btn" id="printAllBtn">Cetak Semua</button>
+  </div>
+
+  <div class="container">
+    <div class="panel">
+      <div class="row">
+        <div class="col-4 input">
+          <label>Nama Sekolah</label>
+          <input id="inpSekolah" placeholder="SEKOLAH KEBANGSAAN CHICHA MENYABONG">
+        </div>
+        <div class="col-4 input">
+          <label>Alamat/Subteks</label>
+          <input id="inpSubteks" placeholder="DBA1432 · 16100 Kota Bharu, Kelantan">
+        </div>
+        <div class="col-4 input">
+          <label>No. Rujukan Fail (global jika CSV kosong)</label>
+          <input id="inpRujukan" placeholder="SKCM/SKCM2025/0005">
+        </div>
+
+        <div class="col-3 input">
+          <label>Tapisan Kelas</label>
+          <select id="filterKelas"><option value="">— Semua Kelas —</option></select>
+        </div>
+        <div class="col-3 input">
+          <label>Tindakan Pemilihan</label>
+          <div style="display:flex;gap:8px">
+            <button class="btn" id="selectAllBtn">Pilih Semua (tapis)</button>
+            <button class="btn" id="clearSelBtn">Kosongkan</button>
+          </div>
+        </div>
+        <div class="col-6 input">
+          <label>Nota CSV (tajuk disokong)</label>
+          <small class="muted">
+            nama_murid, kelas, nama_penjaga, id_murid, no_sb, no_mykid, tarikh_lahir, agama, kaum, jantina, kerakyatan,
+            alamat, tarikh_masuk, kelas_masuk, tarikh_keluar, kelas_tertinggi, sebab_keluar, no_daftar, rujukan_fail,
+            uasa_ringkas, upkk, upkk_ringkas, upkk_band, jqaf_kod, jqaf_band, akademik_catatan,
+            penglibatan, kehadiran, amalan_baik, kes_kesalahan, pajsk_ringkas,
+            guru_kelas, tandatangan_murid, guru_besar, catatan, tarikh_sijil
+          </small>
+        </div>
+
+        <div class="col-12">
+          <table class="table" id="tbl">
+            <thead>
+              <tr>
+                <th style="width:34px"><input type="checkbox" id="chkAll"></th>
+                <th>Nama</th><th>Kelas</th><th>No. Daftar</th><th>ID Murid</th><th>MyKid</th><th>Kehadiran</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div id="printArea"></div>
+  </div>
+
+<script>
+/* ==== Util & state ==== */
+const $=s=>document.querySelector(s), $all=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>]/g,m=>({ '&':'&amp;','<':'&lt;','>':'&gt;'}[m]));
+const fmtDT=()=>new Date().toLocaleString('ms-MY',{dateStyle:'short',timeStyle:'short'});
+
+let data=[], selected=new Set(), logos={left:'', crest:''};
+
+/* ==== Header normalizer ==== */
+const KEYMAP={
+  nama:'nama_murid','nama murid':'nama_murid',namamurid:'nama_murid',
+  kelas:'kelas','kelas tertinggi':'kelas_tertinggi','kelas masuk':'kelas_masuk',
+  penjaga:'nama_penjaga','nama penjaga':'nama_penjaga','nama bapa penjaga':'nama_penjaga',
+  id:'id_murid','id murid':'id_murid',id_murid:'id_murid',
+  sb:'no_sb','no sb':'no_sb',no_sb:'no_sb',mykid:'no_mykid','no mykid':'no_mykid',no_mykid:'no_mykid',
+  'tarikh lahir':'tarikh_lahir',tarikh_lahir:'tarikh_lahir',agama:'agama',kaum:'kaum',jantina:'jantina',kerakyatan:'kerakyatan',
+  alamat:'alamat','tarikh masuk':'tarikh_masuk',tarikh_masuk:'tarikh_masuk','tarikh keluar':'tarikh_keluar',tarikh_keluar:'tarikh_keluar',
+  'sebab keluar':'sebab_keluar',sebab_keluar:'sebab_keluar','no daftar':'no_daftar',no_daftar:'no_daftar',
+  'rujukan fail':'rujukan_fail',rujukan_fail:'rujukan_fail',upkk:'upkk',iqaf:'iqaf',
+  'akademik catatan':'akademik_catatan',akademik_catatan:'akademik_catatan',penglibatan:'penglibatan',
+  kehadiran:'kehadiran','amalan baik':'amalan_baik',amalan_baik:'amalan_baik','kes dan kesalahan':'kes_kesalahan',kes_kesalahan:'kes_kesalahan',
+  'guru kelas':'guru_kelas',guru_kelas:'guru_kelas','tandatangan murid':'tandatangan_murid',tandatangan_murid:'tandatangan_murid',
+  'guru besar':'guru_besar',guru_besar:'guru_besar',catatan:'catatan','tarikh sijil':'tarikh_sijil',tarikh_sijil:'tarikh_sijil',
+  'uasa ringkas':'uasa_ringkas',uasa_ringkas:'uasa_ringkas',
+  'upkk ringkas':'upkk_ringkas',upkk_ringkas:'upkk_ringkas',
+  'upkk band':'upkk_band',upkk_band:'upkk_band',
+  'jqaf kod':'jqaf_kod',jqaf_kod:'jqaf_kod',
+  'jqaf band':'jqaf_band',jqaf_band:'jqaf_band',
+  'pajsk ringkas':'pajsk_ringkas',pajsk_ringkas:'pajsk_ringkas'
+};
+const normHeader=h=>KEYMAP[h.toLowerCase().replace(/[^\w]+/g,' ').trim()]||h.toLowerCase().replace(/[^\w]+/g,' ').trim().replace(/\s+/g,'_');
+
+/* ==== CSV ==== */
+function parseCSV(text){
+  const rows=[]; let i=0, f='', r=[], q=false;
+  while(i<text.length){ const c=text[i];
+    if(c==='"'){ if(q && text[i+1]==='"'){f+='"'; i++;} else q=!q; }
+    else if(c===',' && !q){ r.push(f); f=''; }
+    else if((c==='
+'||c==='
+')&&!q){ if(f.length||r.length){ r.push(f); rows.push(r); f=''; r=[]; } }
+    else f+=c; i++;
+  }
+  if(f.length||r.length){ r.push(f); rows.push(r); }
+  return rows.map(x=>x.map(s=>s.trim())).filter(x=>x.some(v=>v!==''));
+}
+
+/* ==== Demo data jika tiada CSV ==== */
+const demo=[{nama_murid:'ADAM FITRI BIN MOHD AZALIZAM',nama_penjaga:'MOHD AZALIZAM BIN SHAPIE',
+id_murid:'12673355',no_sb:'C094813',no_mykid:'120306030031',tarikh_lahir:'06-03-2012',agama:'ISLAM',kaum:'MELAYU',jantina:'L',kerakyatan:'WARGANEGARA',
+alamat:'LOT 429 KAMPUNG PENGKALAN DATU, SERING 16150 KOTA BHARU',tarikh_masuk:'19.03.2023',kelas_masuk:'TAHUN 5 CEMERLANG',tarikh_keluar:'16 JANUARI 2025',
+kelas_tertinggi:'TAHUN 6 CEMERLANG',sebab_keluar:'TAMAT DARJAH ENAM',no_daftar:'3582',rujukan_fail:'SKCM/SKCM2025/0005',
+uasa_ringkas:'UASA 2025: TP4 (Baik)',upkk:'2024',upkk_ringkas:'UPKK 2024: 7A 2B',upkk_band:'Mumtaz',
+jqaf_kod:'JJd',jqaf_band:'Jayyid Jiddan',
+akademik_catatan:'(Sila rujuk slip rasmi UPKK & rekod PBD sekolah)',
+penglibatan:'TUNAS KADET REMAJA SEKOLAH|PENGERUSI|; BAHASA INGGERIS|PENGERUSI|; RAGBI|AHLI BIASA|; PENGAWAS SEKOLAH||',
+kehadiran:'168/192',amalan_baik:'TERPUJI',kes_kesalahan:'TIADA',
+pajsk_ringkas:'PAJSK 2025: 90% (Cemerlang)',
+guru_kelas:'AZHAR BIN AWANG LAH',tandatangan_murid:'ADAM FITRI BIN MOHD AZALIZAM',
+guru_besar:'MUHD ISMAHAWAII BIN ISMAIL',catatan:'DISOKONG',tarikh_sijil:'16/1/2025',kelas:'6 Cemerlang'}];
+
+/* ==== UI: skala & kompak ==== */
+function setScale(v){ document.documentElement.style.setProperty('--scale', v); }
+$('#scaleSel').addEventListener('change', e=>{ setScale(e.target.value); autoFitPages($('#scaleSel').value); });
+
+$('#cmpChk').addEventListener('change', e=>{
+  const on=e.target.checked;
+  document.documentElement.style.setProperty('--fs', on?'13px':'14px');
+  document.documentElement.style.setProperty('--pad-page-t', on?'12mm':'16mm');
+  document.documentElement.style.setProperty('--pad-page-x', on?'12mm':'16mm');
+  document.documentElement.style.setProperty('--pad-page-b', on?'14mm':'18mm');
+  document.documentElement.style.setProperty('--cell-py', on?'4px':'6px');
+  document.documentElement.style.setProperty('--cell-px', on?'6px':'8px');
+  autoFitPages($('#scaleSel').value);
+});
+
+/* ==== Import CSV ==== */
+$('#csvInput').addEventListener('change', async e=>{
+  const f=e.target.files?.[0]; if(!f) return;
+  const rows=parseCSV(await f.text());
+  if(!rows.length){ alert('CSV kosong / tidak sah'); return; }
+  const header=rows[0].map(normHeader);
+  data = rows.slice(1).map(r=>{ const o={}; header.forEach((h,i)=>o[h]=r[i]??''); return o; })
+               .filter(x=>(x.nama_murid||'').trim());
+  selected.clear();
+  rebuildFilter(); renderTable();
+});
+
+/* ==== Logo ==== */
+function fileToDataURL(input, key){
+  const f=input.files?.[0]; if(!f) return;
+  const rd=new FileReader(); rd.onload=e=>{ logos[key]=e.target.result; }; rd.readAsDataURL(f);
+}
+$('#logoLeft').addEventListener('change', e=>fileToDataURL(e.target,'left'));
+$('#logoCrest').addEventListener('change', e=>fileToDataURL(e.target,'crest'));
+
+/* ==== Templat ==== */
+const CSV_HEADERS=[
+  'nama_murid','kelas','nama_penjaga','id_murid','no_sb','no_mykid','tarikh_lahir','agama','kaum','jantina','kerakyatan',
+  'alamat','tarikh_masuk','kelas_masuk','tarikh_keluar','kelas_tertinggi','sebab_keluar','no_daftar','rujukan_fail',
+  'uasa_ringkas','upkk','upkk_ringkas','upkk_band','jqaf_kod','jqaf_band','akademik_catatan',
+  'penglibatan','kehadiran','amalan_baik','kes_kesalahan','pajsk_ringkas',
+  'guru_kelas','tandatangan_murid','guru_besar','catatan','tarikh_sijil'
+];
+$('#dlTemplateBtn').addEventListener('click',()=>{
+  const rows=[CSV_HEADERS.join(',')];
+  demo.forEach(d=>{
+    rows.push(CSV_HEADERS.map(h=>{
+      const v=(d[h]??'').toString().replace(/"/g,'""');
+      return /[,"]/.test(v)?`"${v}"`:v;
+    }).join(','));
+  });
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([rows.join('
+')],{type:'text/csv'}));
+  a.download='templat-sijil-tamat.csv'; a.click(); URL.revokeObjectURL(a.href);
+});
+
+/* ==== Jadual & tapisan ==== */
+const getKelas=r=>(r.kelas||r.kelas_tertinggi||'').trim();
+function rebuildFilter(){
+  const set=new Set(data.map(getKelas).filter(Boolean));
+  const sel=$('#filterKelas'), curr=sel.value;
+  sel.innerHTML='<option value="">— Semua Kelas —</option>'+[...set].sort().map(k=>`<option>${esc(k)}</option>`).join('');
+  if([...set].includes(curr)) sel.value=curr;
+}
+function renderTable(){
+  const tb=$('#tbody'); tb.innerHTML=''; const tap=$('#filterKelas').value;
+  data.forEach((m,i)=>{
+    if(tap && getKelas(m)!==tap) return;
+    const tr=document.createElement('tr');
+    tr.innerHTML=`
+      <td style="text-align:center"><input type="checkbox" class="rowChk" data-id="${i}" ${selected.has(String(i))?'checked':''}></td>
+      <td>${esc(m.nama_murid||'')}</td><td>${esc(getKelas(m))}</td>
+      <td>${esc(m.no_daftar||'')}</td><td>${esc(m.id_murid||'')}</td><td>${esc(m.no_mykid||'')}</td><td>${esc(m.kehadiran||'')}</td>`;
+    tb.appendChild(tr);
+  });
+  $all('.rowChk').forEach(chk=>{
+    chk.addEventListener('change',e=>{
+      const id=e.target.getAttribute('data-id'); if(e.target.checked) selected.add(id); else selected.delete(id);
+      syncHeaderChk();
+    });
+  });
+  syncHeaderChk();
+}
+function syncHeaderChk(){
+  const tap=$('#filterKelas').value;
+  const ids=data.map((_,i)=>String(i)).filter(i=>!tap || getKelas(data[+i])===tap);
+  $('#chkAll').checked=ids.length>0 && ids.every(i=>selected.has(i));
+}
+$('#filterKelas').addEventListener('change',renderTable);
+$('#selectAllBtn').addEventListener('click',()=>{ const tap=$('#filterKelas').value; data.forEach((m,i)=>{ if(!tap||getKelas(m)===tap) selected.add(String(i)); }); renderTable(); });
+$('#clearSelBtn').addEventListener('click',()=>{ selected.clear(); renderTable(); });
+$('#chkAll').addEventListener('change',e=>{
+  const tap=$('#filterKelas').value;
+  data.forEach((m,i)=>{ const id=String(i); if(tap && getKelas(m)!==tap) return; if(e.target.checked) selected.add(id); else selected.delete(id); });
+  renderTable();
+});
+
+/* ==== Halaman sijil ==== */
+function makeSijil(rec, meta){
+  const rowsPenglibatan=(rec.penglibatan||'').split(';').map(s=>s.trim()).filter(Boolean).map(s=>{
+    const [nama,peranan,status]=s.split('|').map(x=>x?.trim()||''); 
+    return `<tr><td>${esc(nama)}</td><td class="nowrap">${esc(peranan)}</td><td class="nowrap">${esc(status)}</td></tr>`;
+  }).join('');
+
+  const el=document.createElement('section'); el.className='page';
+  el.innerHTML=`
+  <div class="page-inner">
+    <div class="letterhead">
+      <div class="lh-left">
+        <div class="lh-logo">${meta.logoLeft?`<img src="${meta.logoLeft}">`:''}</div>
+        <div class="lh-school">
+          <h2>${esc(meta.sekolah)}</h2>
+          <small>${esc(meta.subteks)}</small>
+        </div>
+      </div>
+      <div class="lh-center"><div class="crest">${meta.logoCrest?`<img src="${meta.logoCrest}">`:''}</div></div>
+      <div class="lh-right"><div class="ref"><strong>NO. RUJUKAN FAIL:</strong><br>${esc(rec.rujukan_fail||meta.rujukan||'')}</div></div>
+    </div>
+    <div class="top-rule"></div>
+    <div class="title"><h1>SIJIL TAMAT SEKOLAH RENDAH MURID</h1></div>
+
+    <div class="section">
+      <div class="sh">MAKLUMAT AM</div>
+      <div class="box">
+        <table class="tbl small"><tbody>
+          <tr><th>NAMA MURID</th><td>${esc(rec.nama_murid)}</td><th>NO DAFTAR</th><td>${esc(rec.no_daftar||'')}</td></tr>
+          <tr><th>NAMA BAPA/PENJAGA</th><td>${esc(rec.nama_penjaga||'')}</td><th>ID MURID</th><td>${esc(rec.id_murid||'')}</td></tr>
+          <tr><th>NO SB</th><td>${esc(rec.no_sb||'')}</td><th>NO MYKID</th><td>${esc(rec.no_mykid||'')}</td></tr>
+          <tr><th>AGAMA</th><td>${esc(rec.agama||'')}</td><th>KAUM</th><td>${esc(rec.kaum||'')}</td></tr>
+          <tr><th>JANTINA</th><td>${esc(rec.jantina||'')}</td><th>KERAKYATAN</th><td>${esc(rec.kerakyatan||'')}</td></tr>
+          <tr><th>ALAMAT</th><td colspan="3">${esc(rec.alamat||'')}</td></tr>
+          <tr><th>TARIKH MASUK</th><td>${esc(rec.tarikh_masuk||'')}</td><th>KELAS MASUK</th><td>${esc(rec.kelas_masuk||'')}</td></tr>
+          <tr><th>TARIKH KELUAR</th><td>${esc(rec.tarikh_keluar||'')}</td><th>KELAS TERTINGGI</th><td>${esc(rec.kelas_tertinggi||rec.kelas||'')}</td></tr>
+          <tr><th>SEBAB KELUAR</th><td colspan="3">${esc(rec.sebab_keluar||'')}</td></tr>
+        </tbody></table>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="sh">MAKLUMAT AKADEMIK</div>
+      <div class="box">
+        <table class="tbl small"><tbody>
+          <tr>
+            <th style="width:30%">UASA / PBD</th>
+            <td colspan="3">
+              ${esc(rec.uasa_ringkas || rec.akademik_ringkas || '')}
+            </td>
+          </tr>
+          <tr>
+            <th>UPKK</th>
+            <td colspan="3">
+              ${esc(rec.upkk_ringkas || rec.upkk || '')}
+              ${rec.upkk_band ? ' – ' + esc(rec.upkk_band) : ''}
+            </td>
+          </tr>
+          <tr>
+            <th>J-QAF</th>
+            <td colspan="3">
+              ${esc(rec.jqaf_kod || rec.iqaf || '')}
+              ${rec.jqaf_band ? ' (' + esc(rec.jqaf_band) + ')' : ''}
+            </td>
+          </tr>
+          <tr>
+            <th>PAJSK / Kokurikulum</th>
+            <td colspan="3">
+              ${esc(rec.pajsk_ringkas || '')}
+            </td>
+          </tr>
+          <tr>
+            <th>CATATAN</th>
+            <td colspan="3">
+              ${esc(rec.akademik_catatan || '')}
+            </td>
+          </tr>
+        </tbody></table>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="sh">MAKLUMAT PENGLIBATAN</div>
+      <div class="box">
+        <table class="tbl small">
+          <thead><tr><th>BIDANG</th><th>PERANAN</th><th>STATUS</th></tr></thead>
+          <tbody>${rowsPenglibatan || '<tr><td colspan="3" style="text-align:center;color:#94a3b8">—</td></tr>'}</tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="sh">MAKLUMAT SAHSIAH</div>
+      <div class="box">
+        <table class="tbl small"><tbody>
+          <tr><th style="width:20%">KEHADIRAN</th><td style="width:30%">${esc(rec.kehadiran||'')}</td>
+              <th style="width:20%">AMALAN BAIK</th><td style="width:30%">${esc(rec.amalan_baik||'')}</td></tr>
+          <tr><th>KES DAN KESALAHAN</th><td colspan="3">${esc(rec.kes_kesalahan||'')}</td></tr>
+        </tbody></table>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="sh">MAKLUMAT PERAKUAN</div>
+      <div class="box">
+        <div style="padding:6px">
+          Adalah dengan ini disahkan bahawa murid berkenaan telah tamat persekolahan di ${esc(meta.sekolah)} pada tarikh seperti dinyatakan. Beliau telah berjaya menyelesaikan semua keperluan akademik dan kokurikulum yang ditetapkan oleh pihak sekolah dengan jaya.
+        </div>
+        <div style="padding:6px">
+          <div class="sign-grid">
+            <div>
+              <div class="sigbox"><div style="min-height:42px"></div>
+                <div class="sigline">${esc(rec.guru_kelas||'')}<br>Guru Kelas</div>
+              </div>
+            </div>
+            <div>
+              <div class="sigbox">
+                <div style="font-size:11px;color:#475569">Cop Sekolah:</div>
+                <div class="stamp">${meta.logoCrest?`<img src="${meta.logoCrest}">`:''}</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="sign-grid" style="margin-top:6px">
+            <div>
+              <div class="sigbox"><div style="min-height:42px"></div>
+                <div class="sigline">${esc(rec.tandatangan_murid||rec.nama_murid||'')}<br>Murid</div>
+              </div>
+            </div>
+            <div>
+              <div class="sigbox"><div style="min-height:42px"></div>
+                <div class="sigline">${esc(rec.guru_besar||'')}<br>Guru Besar</div>
+              </div>
+            </div>
+          </div>
+
+          <table class="tbl small" style="margin-top:6px"><tbody>
+            <tr><th style="width:18%">CATATAN</th><td>${esc(rec.catatan||'')}</td>
+                <th class="nowrap" style="width:12%">TARIKH</th><td class="nowrap" style="width:20%">${esc(rec.tarikh_sijil||'')}</td></tr>
+          </tbody></table>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="page-footer"><div class="left">${location.href}  ${fmtDT()}</div><div class="right"></div></div>`;
+  return el;
+}
+
+/* ==== Auto-Fit A4 ==== */
+function mmToPx(mm){ return mm * (96/25.4); } // 1in=25.4mm, 1in=96px
+function autoFitPages(uiScale){
+  const pages = document.querySelectorAll('#printArea .page');
+  const target = mmToPx(297);   // px tinggi A4
+  const safety = 0.992;         // ~0.8–1.2% ruang
+  pages.forEach(p=>{
+    // Set skala 1 untuk mengukur tinggi sebenar
+    p.style.setProperty('--scale','1');
+    const actual = p.getBoundingClientRect().height;
+    let fit = Math.min(1, (target/actual) * safety);
+    const autoOn = document.getElementById('autoFitChk')?.checked ?? true;
+    const s = autoOn ? Math.min(parseFloat(uiScale), fit) : parseFloat(uiScale);
+    p.style.setProperty('--scale', s.toFixed(3));
+  });
+}
+
+/* ==== Pratonton & Cetak ==== */
+function buildPreview(selectedOnly=false){
+  const meta={
+    sekolah: $('#inpSekolah').value || 'SEKOLAH KEBANGSAAN CHICHA MENYABONG',
+    subteks: $('#inpSubteks').value || 'DBA1432 · 16100 Kota Bharu, Kelantan',
+    rujukan: $('#inpRujukan').value || '',
+    logoLeft: logos.left, logoCrest: logos.crest
+  };
+  const area=$('#printArea'); area.innerHTML='';
+  const tap=$('#filterKelas').value;
+
+  const ids=data.map((_,i)=>String(i))
+    .filter(i=>!tap || (data[+i].kelas||data[+i].kelas_tertinggi||'')===tap)
+    .filter(i=> selectedOnly ? selected.has(i) : true);
+
+  if(ids.length===0){
+    const p=document.createElement('div'); p.className='panel';
+    p.textContent='Tiada rekod untuk dipratonton. Sila semak tapisan atau pilihan.';
+    area.appendChild(p); return;
+  }
+
+  ids.forEach(id=> area.appendChild( makeSijil(data[+id], meta) ));
+  autoFitPages($('#scaleSel').value);   // Auto-fit selepas halaman siap
+}
+function printNow(selectedOnly){ buildPreview(selectedOnly); requestAnimationFrame(()=>window.print()); }
+
+/* ==== Events ==== */
+$('#previewBtn').addEventListener('click',()=>buildPreview(true));
+$('#printSelectedBtn').addEventListener('click',()=>printNow(true));
+$('#printAllBtn').addEventListener('click',()=>printNow(false));
+$('#autoFitChk').addEventListener('change',()=>autoFitPages($('#scaleSel').value));
+
+/* ==== Init ==== */
+(function init(){
+  // kepala surat demo
+  $('#inpSekolah').value='SEKOLAH KEBANGSAAN CHICHA MENYABONG';
+  $('#inpSubteks').value='DBA1432 · 16100 Kota Bharu, Kelantan';
+  $('#inpRujukan').value='SKCM/SKCM2025/0005';
+  // skala awal
+  setScale($('#scaleSel').value);
+  // data demo
+  data=demo.slice();
+  rebuildFilter(); renderTable();
+})();
+</script>
+</body>
+</html>
